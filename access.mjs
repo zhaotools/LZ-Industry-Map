@@ -17,20 +17,7 @@ export async function load() {
     data: { session },
   } = await auth.getSession();
   if (!session) {
-    main.innerHTML =
-      '<section class="login"><img src="mark.svg" width="50"><h1>全球产业地图</h1><p>使用老赵市场工具箱账号登录<br>本产品需单独开通产业地图权限</p><form><input type="email" placeholder="邮箱" autocomplete="email" required><input type="password" placeholder="密码" autocomplete="current-password" required><button class="primary">登录</button><p></p></form></section>';
-    main.querySelector("form").onsubmit = async (e) => {
-      e.preventDefault();
-      const [email, password] = e.target.elements;
-      const { error } = await auth.signInWithPassword({
-        email: email.value.trim(),
-        password: password.value,
-      });
-      if (error)
-        e.target.querySelector("p").textContent =
-          "登录失败，请检查账号和密码。";
-      else location.reload();
-    };
+    login(auth);
     return;
   }
   user = session.user.id;
@@ -82,4 +69,98 @@ export async function prefs(value) {
     : await q.select("value").maybeSingle();
   if (r.error) throw Error("偏好同步失败，请重试");
   return r.data?.value || {};
+}
+
+function login(auth) {
+  main.innerHTML = `<section class="login"><img src="mark.svg" width="50" alt=""><h1>全球产业地图</h1>
+  <p>使用老赵市场工具箱账号登录<br>本产品需单独开通产业地图权限</p>
+  <form><input type="email" name="email" placeholder="邮箱" autocomplete="email" required>
+  <input type="password" name="password" placeholder="密码" autocomplete="current-password" required>
+  <div id="challenge"></div>
+  <button class="primary" type="submit" disabled>登录</button>
+  <p role="status">正在加载安全验证…</p>
+  <button type="button" hidden>重新加载验证</button></form></section>`;
+  const form = main.querySelector("form");
+  const submit = form.querySelector("[type=submit]");
+  const retry = form.querySelector("[type=button]");
+  const status = form.querySelector("[role=status]");
+  let token = "",
+    busy = false,
+    widget;
+  function state(value, message, showRetry = false) {
+    token = value;
+    submit.disabled = busy || !token;
+    retry.hidden = !showRetry;
+    status.textContent = message;
+  }
+  const failed = () =>
+    state("", "安全验证未能完成，请检查网络或浏览器拦截设置。", true);
+  const script = document.createElement("script");
+  script.src =
+    "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  const timeout = setTimeout(failed, 20000);
+  script.onerror = () => {
+    clearTimeout(timeout);
+    failed();
+  };
+  script.onload = () => {
+    clearTimeout(timeout);
+    try {
+      state("", "请完成安全验证");
+      widget = window.turnstile.render("#challenge", {
+        sitekey: "0x4AAAAAAEkJSSJBMDInU2Cg",
+        size: "flexible",
+        language: "zh-cn",
+        theme: "light",
+        callback: (value) => state(value, status.dataset.last || ""),
+        "error-callback": () => {
+          failed();
+          return true;
+        },
+        "expired-callback": () => state("", "验证已过期，请重新验证。", true),
+        "timeout-callback": () => state("", "验证超时，请重试。", true),
+      });
+    } catch {
+      failed();
+    }
+  };
+  retry.onclick = () => {
+    if (widget == null) return location.reload();
+    status.dataset.last = "";
+    state("", "请重新验证");
+    window.turnstile.reset(widget);
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy || !token) return;
+    const captchaToken = token;
+    busy = true;
+    state("", "正在登录…");
+    try {
+      const { error, data } = await auth.signInWithPassword({
+        email: form.elements.email.value.trim(),
+        password: form.elements.password.value,
+        options: { captchaToken },
+      });
+      if (error) throw error;
+      if (!data?.session) throw Error("session");
+      location.reload();
+    } catch (error) {
+      busy = false;
+      const message =
+        error.code === "invalid_credentials"
+          ? "邮箱或密码不正确，请检查后重试。"
+          : error.code === "email_not_confirmed"
+            ? "请先完成邮箱确认。"
+            : error.status === 429
+              ? "尝试次数过多，请稍后再试。"
+              : /captcha/i.test(error.code + " " + error.message)
+                ? "安全验证失败，请重新验证。"
+                : "暂时无法登录，请检查网络后重试。";
+      status.dataset.last = message;
+      state("", message, true);
+      window.turnstile.reset(widget);
+    }
+  };
+  document.head.append(script);
 }

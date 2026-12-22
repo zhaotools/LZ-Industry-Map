@@ -639,3 +639,18 @@ body:has(.login) {
 .login form p {
   margin: 0;
 }
+.login button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.login #challenge {
+  min-width: 0;
+}
+.login [role="status"] {
+  color: #485d7b;
+}
+@media (max-width: 410px) {
+  .login {
+    padding: 26px 14px;
+  }
+}
