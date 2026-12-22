@@ -93,8 +93,13 @@ function login(auth) {
     retry.hidden = !showRetry;
     status.textContent = message;
   }
-  const failed = () =>
-    state("", "安全验证未能完成，请检查网络或浏览器拦截设置。", true);
+  const failed = (code) =>
+    state(
+      "",
+      "安全验证未能完成，请检查网络或浏览器拦截设置。" +
+        (code ? " 错误码 " + code : ""),
+      true,
+    );
   const script = document.createElement("script");
   script.src =
     "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -109,12 +114,13 @@ function login(auth) {
       state("", "请完成安全验证");
       widget = window.turnstile.render("#challenge", {
         sitekey: "0x4AAAAAAEkJSSJBMDInU2Cg",
+        action: "member-login",
         size: "flexible",
         language: "zh-cn",
         theme: "light",
         callback: (value) => state(value, status.dataset.last || ""),
-        "error-callback": () => {
-          failed();
+        "error-callback": (code) => {
+          failed(code);
           return true;
         },
         "expired-callback": () => state("", "验证已过期，请重新验证。", true),

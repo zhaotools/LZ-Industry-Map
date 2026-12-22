@@ -1,4 +1,4 @@
-import { load, prefs } from "./access.mjs?v=auth2";
+import { load, prefs } from "./access.mjs?v=auth3";
 import { stats, Friday, unique } from "./model.mjs";
 const $ = (q) => document.querySelector(q),
   main = $("main"),
