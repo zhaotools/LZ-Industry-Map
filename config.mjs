@@ -1,0 +1,1 @@
+export const {url,key}={"url":"https://zcvazhbmkalmfgedfpaz.supabase.co","key":"sb_publishable_jhykhNKqSydQN2iUDI9z_Q_p98Fafsv"}
